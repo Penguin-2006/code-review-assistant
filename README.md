@@ -6,6 +6,16 @@ A GitHub App that reviews pull requests with AI. When a pull request is opened o
 
 > The backend runs on Render's free plan and sleeps when idle. The first request can take up to a minute. Pull requests opened while it sleeps are picked up when it wakes.
 
+## Screenshots
+
+**The bot's review on a pull request**
+
+![Review posted on a GitHub pull request](docs/screenshots/github-pr-review.png)
+
+| Review on the website | Home page |
+| --- | --- |
+| ![Review detail](docs/screenshots/review-detail.png) | ![Home page](docs/screenshots/home.png) |
+
 ## How it works
 
 ```
