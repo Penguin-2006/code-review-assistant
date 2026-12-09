@@ -2,7 +2,12 @@ export interface GitHubOAuth {
   authorizeUrl(state: string, redirectUri: string): string;
   exchangeCode(code: string, redirectUri: string): Promise<string>;
   getUser(token: string): Promise<{ id: number; login: string; avatar_url: string | null }>;
-  listInstallationIds(token: string): Promise<number[]>;
+  listAccessibleRepositories(token: string): Promise<AccessibleRepository[]>;
+}
+
+export interface AccessibleRepository {
+  id: number;
+  canWrite: boolean;
 }
 
 const GITHUB_HEADERS = {
@@ -50,14 +55,28 @@ export const createGitHubOAuth = (options: { clientId: string; clientSecret: str
       return { id: user.id, login: user.login, avatar_url: user.avatar_url ?? null };
     },
 
-    listInstallationIds: async (token) => {
-      const ids: number[] = [];
+    listAccessibleRepositories: async (token) => {
+      const installationIds: number[] = [];
       for (let page = 1; page <= 10; page += 1) {
         const data = await api<{ installations: { id: number }[] }>(token, `/user/installations?per_page=100&page=${page}`);
-        ids.push(...data.installations.map((installation) => installation.id));
+        installationIds.push(...data.installations.map((installation) => installation.id));
         if (data.installations.length < 100) break;
       }
-      return ids;
+      const repositories: AccessibleRepository[] = [];
+      for (const installationId of installationIds) {
+        for (let page = 1; page <= 10; page += 1) {
+          const data = await api<{ repositories: { id: number; permissions?: { admin?: boolean; maintain?: boolean; push?: boolean } }[] }>(
+            token,
+            `/user/installations/${installationId}/repositories?per_page=100&page=${page}`
+          );
+          for (const repo of data.repositories) {
+            const permissions = repo.permissions ?? {};
+            repositories.push({ id: repo.id, canWrite: Boolean(permissions.admin || permissions.maintain || permissions.push) });
+          }
+          if (data.repositories.length < 100) break;
+        }
+      }
+      return repositories;
     }
   };
 };

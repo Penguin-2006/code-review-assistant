@@ -2,6 +2,7 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { signSession } from "../src/auth/session.js";
 import { completeReview } from "../src/db/reviews.js";
+import { replaceUserRepositories, upsertUser } from "../src/db/users.js";
 import { AiError } from "../src/review/ai.js";
 import { buildApp, fakeOAuth, JWT_SECRET, queueReview, seedRepo, seedUser, useDb } from "./helpers.js";
 
@@ -51,8 +52,13 @@ describe("GitHub sign-in", () => {
     return { cookie: cookie.split(";")[0]!, state };
   };
 
-  it("signs the user in and records which installations they can see", async () => {
-    const { app } = buildApp(db(), { oauth: fakeOAuth({ id: 501, login: "octocat", avatar_url: "https://a/x.png" }, [100, 999]) });
+  it("signs the user in and records which repositories they can see", async () => {
+    const { app } = buildApp(db(), {
+      oauth: fakeOAuth({ id: 501, login: "octocat", avatar_url: "https://a/x.png" }, [
+        { id: 1000, canWrite: false },
+        { id: 9999, canWrite: true }
+      ])
+    });
     await seedRepo(db());
     const { cookie, state } = await start(app);
     const res = await request(app).get(`/api/auth/github/callback?code=good&state=${state}`).set("Cookie", cookie).expect(302);
@@ -62,8 +68,8 @@ describe("GitHub sign-in", () => {
 
     const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`).expect(200);
     expect(me.body.user).toEqual({ id: 501, login: "octocat", avatar_url: "https://a/x.png" });
-    const { rows } = await db().query("SELECT installation_id FROM user_installations");
-    expect(rows).toEqual([{ installation_id: 100 }]);
+    const { rows } = await db().query("SELECT repository_id, can_write FROM user_repositories");
+    expect(rows).toEqual([{ repository_id: 1000, can_write: false }]);
   });
 
   it("refuses a callback whose state doesn't match the cookie", async () => {
@@ -119,6 +125,23 @@ describe("repositories and settings", () => {
     await request(app).patch("/api/repos/1000").set("Authorization", auth).send({ owner: "me" }).expect(400);
     await request(app).patch("/api/repos/2000").set("Authorization", auth).send({ enabled: false }).expect(404);
     await request(app).patch("/api/repos/abc").set("Authorization", auth).send({ enabled: false }).expect(400);
+  });
+
+  it("shows only the repositories a user can access, and lets only writers change settings", async () => {
+    const { app } = buildApp(db());
+    await seedRepo(db());
+    await seedRepo(db(), { repoId: 1001, fullName: "acme/secret" });
+    await queueReview(db(), { repository_id: 1001, pr_url: "https://github.com/acme/secret/pull/1" });
+    await upsertUser(db(), { id: 600, login: "reader", avatar_url: null });
+    await replaceUserRepositories(db(), 600, [{ id: 1000, canWrite: false }]);
+    const reader = `Bearer ${signSession(JWT_SECRET, { id: 600, login: "reader" })}`;
+
+    const repos = (await request(app).get("/api/repos").set("Authorization", reader).expect(200)).body.repositories;
+    expect(repos.map((r: { full_name: string }) => r.full_name)).toEqual(["acme/app"]);
+    expect(repos[0].can_write).toBe(false);
+    expect((await request(app).get("/api/reviews").set("Authorization", reader).expect(200)).body.reviews).toEqual([]);
+    await request(app).patch("/api/repos/1000").set("Authorization", reader).send({ enabled: false }).expect(403);
+    await request(app).patch("/api/repos/1001").set("Authorization", reader).send({ enabled: false }).expect(404);
   });
 });
 

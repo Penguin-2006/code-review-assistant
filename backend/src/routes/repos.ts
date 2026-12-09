@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../auth/session.js";
-import { getRepository, listRepositoriesForUser, updateRepositorySettings, userCanAccessRepository } from "../db/repositories.js";
+import { getRepository, getRepositoryAccess, listRepositoriesForUser, updateRepositorySettings } from "../db/repositories.js";
 import { SEVERITIES } from "../db/types.js";
 import type { AppDeps } from "../deps.js";
-import { notFound } from "../errors.js";
+import { HttpError, notFound } from "../errors.js";
 
 export const idParam = z.coerce.number().int().positive();
 
@@ -31,7 +31,9 @@ export const repoRoutes = (deps: AppDeps): Router => {
   router.patch("/:id", async (req, res) => {
     const id = idParam.parse(req.params.id);
     const changes = settingsSchema.parse(req.body);
-    if (!(await userCanAccessRepository(deps.db, req.user!.id, id))) throw notFound("Repository not found");
+    const access = await getRepositoryAccess(deps.db, req.user!.id, id);
+    if (!access) throw notFound("Repository not found");
+    if (!access.can_write) throw new HttpError(403, "You need write access to this repository to change its settings");
     const current = (await getRepository(deps.db, id))!;
     const updated = await updateRepositorySettings(deps.db, id, {
       enabled: changes.enabled ?? current.enabled,

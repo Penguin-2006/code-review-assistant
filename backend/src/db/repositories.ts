@@ -47,29 +47,27 @@ export const getRepositoryByFullName = async (db: Db, fullName: string): Promise
 
 export const listRepositoriesForUser = async (db: Db, userId: number) =>
   (
-    await db.query<Repository & { account_login: string; review_count: number; last_review_at: Date | null }>(
-      `SELECT r.*, i.account_login,
+    await db.query<Repository & { account_login: string; can_write: boolean; review_count: number; last_review_at: Date | null }>(
+      `SELECT r.*, i.account_login, ur.can_write,
               COUNT(rv.id)::int AS review_count,
               MAX(rv.created_at) AS last_review_at
          FROM repositories r
          JOIN installations i       ON i.id = r.installation_id
-         JOIN user_installations ui ON ui.installation_id = r.installation_id AND ui.user_id = $1
+         JOIN user_repositories ur  ON ur.repository_id = r.id AND ur.user_id = $1
          LEFT JOIN reviews rv       ON rv.repository_id = r.id
-        GROUP BY r.id, i.account_login
+        GROUP BY r.id, i.account_login, ur.can_write
         ORDER BY r.full_name`,
       [userId]
     )
   ).rows;
 
-export const userCanAccessRepository = async (db: Db, userId: number, repositoryId: number) =>
+export const getRepositoryAccess = async (db: Db, userId: number, repositoryId: number) =>
   (
-    await db.query(
-      `SELECT 1 FROM repositories r
-         JOIN user_installations ui ON ui.installation_id = r.installation_id
-        WHERE r.id = $1 AND ui.user_id = $2`,
+    await db.query<{ can_write: boolean }>(
+      "SELECT can_write FROM user_repositories WHERE repository_id = $1 AND user_id = $2",
       [repositoryId, userId]
     )
-  ).rowCount === 1;
+  ).rows[0] ?? null;
 
 export const updateRepositorySettings = async (
   db: Db,
@@ -100,10 +98,5 @@ export const getInstallation = async (db: Db, id: number): Promise<Installation 
 
 export const listAccessibleRepositoryIds = async (db: Db, userId: number): Promise<number[]> =>
   (
-    await db.query<{ id: number }>(
-      `SELECT r.id FROM repositories r
-         JOIN user_installations ui ON ui.installation_id = r.installation_id
-        WHERE ui.user_id = $1`,
-      [userId]
-    )
+    await db.query<{ id: number }>("SELECT repository_id AS id FROM user_repositories WHERE user_id = $1", [userId])
   ).rows.map((row) => row.id);

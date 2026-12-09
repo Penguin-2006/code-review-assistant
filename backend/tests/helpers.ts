@@ -6,7 +6,7 @@ import { migrate } from "../src/db/migrate.js";
 import { createPool, type Db } from "../src/db/pool.js";
 import { upsertInstallation, upsertRepository } from "../src/db/repositories.js";
 import { enqueueReview } from "../src/db/reviews.js";
-import { replaceUserInstallations, upsertUser } from "../src/db/users.js";
+import { replaceUserRepositories, upsertUser } from "../src/db/users.js";
 import type { AppDeps } from "../src/deps.js";
 import { GitHubApiError, type CreateReviewInput, type GitHubClient, type PullRequestFile, type PullRequestInfo } from "../src/github/client.js";
 import { signPayload } from "../src/github/signature.js";
@@ -24,7 +24,7 @@ export const useDb = (): { db: () => Db } => {
   });
   beforeEach(async () => {
     await db.query(
-      "TRUNCATE installations, repositories, users, user_installations, reviews, findings, snippet_reviews RESTART IDENTITY CASCADE"
+      "TRUNCATE installations, repositories, users, user_repositories, reviews, findings, snippet_reviews RESTART IDENTITY CASCADE"
     );
   });
   afterAll(async () => {
@@ -104,7 +104,10 @@ export const fakeAi = (): FakeAi => {
   return fake;
 };
 
-export const fakeOAuth = (user = { id: 501, login: "octocat", avatar_url: null as string | null }, installationIds = [100]): GitHubOAuth & { codes: string[] } => {
+export const fakeOAuth = (
+  user = { id: 501, login: "octocat", avatar_url: null as string | null },
+  repositories = [{ id: 1000, canWrite: true }]
+): GitHubOAuth & { codes: string[] } => {
   const codes: string[] = [];
   return {
     codes,
@@ -115,7 +118,7 @@ export const fakeOAuth = (user = { id: 501, login: "octocat", avatar_url: null a
       return "gho_token";
     },
     getUser: async () => user,
-    listInstallationIds: async () => installationIds
+    listAccessibleRepositories: async () => repositories
   };
 };
 
@@ -161,9 +164,15 @@ export const seedRepo = async (
   return { installationId, repoId, fullName };
 };
 
-export const seedUser = async (db: Db, options: { id?: number; login?: string; installations?: number[] } = {}) => {
+export const seedUser = async (
+  db: Db,
+  options: { id?: number; login?: string; installations?: number[]; readOnly?: boolean } = {}
+) => {
   const user = await upsertUser(db, { id: options.id ?? 501, login: options.login ?? "octocat", avatar_url: null });
-  await replaceUserInstallations(db, user.id, options.installations ?? [100]);
+  const { rows } = await db.query<{ id: number }>("SELECT id FROM repositories WHERE installation_id = ANY($1::bigint[])", [
+    options.installations ?? [100]
+  ]);
+  await replaceUserRepositories(db, user.id, rows.map((row) => ({ id: row.id, canWrite: !options.readOnly })));
   return { user, token: signSession(JWT_SECRET, user), auth: `Bearer ${signSession(JWT_SECRET, user)}` };
 };
 

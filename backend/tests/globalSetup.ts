@@ -14,7 +14,7 @@ export default async function setup() {
     user: "postgres",
     password: "postgres",
     persistent: false,
-    createPostgresUser: true,
+    createPostgresUser: process.platform !== "win32",
     onLog: () => {}
   });
   await pg.initialise();

@@ -3,7 +3,7 @@ import { Router, type Request } from "express";
 import { readCookie, requireAuth, signSession } from "../auth/session.js";
 import type { AppDeps } from "../deps.js";
 import { notFound } from "../errors.js";
-import { getUser, replaceUserInstallations, upsertUser } from "../db/users.js";
+import { getUser, replaceUserRepositories, upsertUser } from "../db/users.js";
 
 const STATE_COOKIE = "oauth_state";
 
@@ -50,12 +50,12 @@ export const authRoutes = (deps: AppDeps): Router => {
 
     try {
       const token = await deps.oauth.exchangeCode(code, callbackUrl(req));
-      const [githubUser, installationIds] = await Promise.all([
+      const [githubUser, repositories] = await Promise.all([
         deps.oauth.getUser(token),
-        deps.oauth.listInstallationIds(token)
+        deps.oauth.listAccessibleRepositories(token)
       ]);
       const user = await upsertUser(deps.db, githubUser);
-      await replaceUserInstallations(deps.db, user.id, installationIds);
+      await replaceUserRepositories(deps.db, user.id, repositories);
       res.redirect(backToFrontend({ token: signSession(config.JWT_SECRET, user) }));
     } catch (error) {
       deps.logger.error("GitHub sign-in failed", error);

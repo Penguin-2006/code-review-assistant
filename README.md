@@ -37,7 +37,7 @@ GitHub ──webhook (HMAC-signed)──▶ Express API ──INSERT──▶ Po
 ## Features
 
 - Automatic reviews on `opened`, `synchronize`, `reopened` and `ready_for_review` (drafts are skipped)
-- Sign in with GitHub (OAuth with a state cookie against login CSRF); users only see repositories from installations they can access
+- Sign in with GitHub (OAuth with a state cookie against login CSRF); users only see the repositories they can access on GitHub, and only people with write access can change a repository's settings
 - Per-repository settings: on/off, minimum severity, ignore patterns (globs)
 - Review history with live status polling, filters, cursor pagination and a retry button for failed reviews
 - Public example page showing real reviews from a demo repository
@@ -57,7 +57,7 @@ GitHub ──webhook (HMAC-signed)──▶ Express API ──INSERT──▶ Po
 
 ## Database
 
-`installations` → `repositories` → `reviews` → `findings`, plus `users`, `user_installations` (who can see which installation) and `snippet_reviews`. Foreign keys cascade, so uninstalling the app removes its data. Migrations live in `backend/migrations` and run automatically at startup inside a transaction, guarded by a PostgreSQL advisory lock.
+`installations` → `repositories` → `reviews` → `findings`, plus `users`, `user_repositories` (who can see which repository, and who can change its settings) and `snippet_reviews`. Foreign keys cascade, so uninstalling the app removes its data. Migrations live in `backend/migrations` and run automatically at startup inside a transaction, guarded by a PostgreSQL advisory lock.
 
 ## Running locally
 

@@ -16,15 +16,18 @@ export const upsertUser = async (db: Db, user: User): Promise<User> =>
 export const getUser = async (db: Db, id: number): Promise<User | null> =>
   (await db.query<User>("SELECT id, login, avatar_url FROM users WHERE id = $1", [id])).rows[0] ?? null;
 
-export const replaceUserInstallations = async (db: Db, userId: number, installationIds: number[]) => {
+export const replaceUserRepositories = async (db: Db, userId: number, repositories: { id: number; canWrite: boolean }[]) => {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    await client.query("DELETE FROM user_installations WHERE user_id = $1", [userId]);
+    await client.query("DELETE FROM user_repositories WHERE user_id = $1", [userId]);
     await client.query(
-      `INSERT INTO user_installations (user_id, installation_id)
-       SELECT $1, id FROM installations WHERE id = ANY($2::bigint[])`,
-      [userId, installationIds]
+      `INSERT INTO user_repositories (user_id, repository_id, can_write)
+       SELECT $1, r.id, bool_or(a.can_write)
+         FROM unnest($2::bigint[], $3::boolean[]) AS a(id, can_write)
+         JOIN repositories r ON r.id = a.id
+        GROUP BY r.id`,
+      [userId, repositories.map((repo) => repo.id), repositories.map((repo) => repo.canWrite)]
     );
     await client.query("COMMIT");
   } catch (error) {
