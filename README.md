@@ -1,5 +1,7 @@
 # Code Review Assistant
 
+[![CI](https://github.com/Penguin-2006/code-review-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/Penguin-2006/code-review-assistant/actions/workflows/ci.yml)
+
 A GitHub App that reviews pull requests with AI. When a pull request is opened or updated, it reads the diff and posts a review with comments on the exact lines that have bugs, security problems or confusing code. A dashboard shows review history and per-repository settings, and a playground reviews pasted snippets.
 
 **Live:** https://code-review-assistant-bice.vercel.app · **Example reviews:** https://code-review-assistant-bice.vercel.app/demo
